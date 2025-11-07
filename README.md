@@ -27,7 +27,8 @@ Este projeto é puramente Front-end (HTML, CSS e JavaScript) e pode ser executad
 
 Acesse a demonstração online (o link será gerado após você configurar o GitHub Pages):
 
-`https://[SEU-USUARIO].github.io/arquitetura-cliente-servidor-simulador/`
+https://github.com/EngSivaldo
+https://github.com/EngSivaldo/Simulador-de-Fluxo-Cliente-Servidor
 
 ### 2. Localmente
 
