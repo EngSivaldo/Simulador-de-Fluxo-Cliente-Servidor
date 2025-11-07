@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador de Arquitetura Cliente/Servidor</title>
+    <style>
+        body { font-family: sans-serif; margin: 30px; background-color: #f4f4f9; display: flex; gap: 30px; }
+        .formulario { flex: 1; max-width: 400px; padding: 20px; background: white; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); height: fit-content; }
+        .visualizacao { flex: 2; padding: 20px; background: #e0f7fa; border-radius: 8px; position: relative; min-height: 950px; } 
+        h2 { border-bottom: 2px solid #ccc; padding-bottom: 5px; margin-bottom: 15px; }
+        
+        /* Estilos do Formulário */
+        label { display: block; margin-top: 10px; font-weight: bold; }
+        input[type="text"] { width: 100%; padding: 10px; margin-top: 5px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        button { width: 100%; padding: 10px; margin-top: 20px; background-color: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; }
+        button:hover { background-color: #0056b3; }
+        #mensagem { margin-top: 20px; padding: 10px; border-radius: 4px; text-align: center; font-weight: bold; }
+        .sucesso { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .erro { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+
+        /* Estilos da Visualização do Fluxo */
+        .camada-box {
+            background-color: #fff;
+            padding: 15px;
+            margin-bottom: 100px; 
+            border-radius: 6px;
+            border: 2px solid #ccc;
+            transition: all 0.3s ease-in-out;
+            position: relative;
+            z-index: 10; 
+            min-height: 90px;
+        }
+        .camada-box h4 { margin: 0 0 5px 0; color: #333; }
+        .camada-box p { margin: 0; font-size: 0.9em; color: #666; }
+        .camada-box.active { border-color: #28a745; box-shadow: 0 0 10px rgba(40, 167, 69, 0.5); transform: scale(1.02); }
+        .camada-box.error { border-color: #dc3545; box-shadow: 0 0 10px rgba(220, 53, 69, 0.5); transform: scale(1.02); }
+
+        /* CONTAINER DO SERVIDOR (NOVO) */
+        .servidor-container {
+            border: 3px solid #6c757d; /* Borda cinza grossa */
+            padding: 20px;
+            margin-top: -80px; /* Sobe um pouco para encostar na seta Cliente/Servidor */
+            border-radius: 8px;
+            background-color: #f8f9fa; /* Fundo mais claro para contraste */
+            position: absolute;
+            width: calc(100% - 40px); /* Ocupa a largura total da visualizacao */
+            z-index: 1; /* Fica por trás das caixas de camada */
+            box-sizing: border-box;
+            /* Calcula a altura: altura da caixa (124) + margem (100) * 3 + padding */
+            height: 620px; 
+        }
+        .servidor-container h3 {
+            margin-top: 0;
+            color: #495057;
+            border-bottom: 1px dashed #adb5bd;
+            padding-bottom: 5px;
+            text-align: center;
+        }
+        
+        /* Ajusta a margem da Camada 2 para que ela não fique muito longe do topo do container */
+        #camada-2 { margin-top: 10px; margin-bottom: 100px; }
+
+
+        /* Estilo da Estrada (Setas) */
+        .caminho-seta {
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 150px; 
+            text-align: center;
+            padding: 5px 0;
+            z-index: 5;
+            font-size: 12px;
+            font-weight: bold;
+            color: #fff;
+            background-color: transparent;
+            transition: background-color 0.5s ease-in-out, height 0.5s ease-in-out;
+        }
+
+        /* AJUSTE FINAL DO POSICIONAMENTO */
+        #seta-1-2 { top: 185px; height: 100px; z-index: 2; } /* Seta da REDE */
+        #seta-2-3 { top: 385px; height: 100px; } 
+        #seta-3-4 { top: 585px; height: 100px; } 
+        
+        .seta-ida {
+            background-color: #dc3545; /* Vermelho/Laranja: Tráfego de Rede */
+            box-shadow: 0 0 10px rgba(220, 53, 69, 0.5);
+            animation: none;
+        }
+        .seta-volta {
+            background-color: #007bff; /* Azul: Resposta de Rede */
+            box-shadow: 0 0 10px rgba(0, 123, 255, 0.5);
+            animation: none;
+        }
+
+        /* Ícone / Pacote de Dados */
+        .caminho-seta::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 24px;
+            z-index: 20;
+            opacity: 0;
+            transition: opacity 0.5s;
+        }
+        @keyframes mover-ida {
+            0% { transform: translate(-50%, -10px); opacity: 1; }
+            100% { transform: translate(-50%, 110px); opacity: 1; }
+        }
+        @keyframes mover-volta {
+            0% { transform: translate(-50%, 110px); opacity: 1; }
+            100% { transform: translate(-50%, -10px); opacity: 1; }
+        }
+        .animar-ida::after {
+            content: '🌐'; /* Pacote de Rede */
+            animation: mover-ida 1.5s linear forwards;
+        }
+        .animar-volta::after {
+            content: '✔️'; /* Confirmação HTTP */
+            animation: mover-volta 1.5s linear forwards;
+        }
+
+        .fluxo-log { margin-top: 40px; padding: 10px; background-color: #eee; border-radius: 4px; max-height: 200px; overflow-y: auto; }
+        .log-item { margin-bottom: 5px; font-size: 0.85em; }
+    </style>
+</head>
+<body>
+    
+    <div class="formulario">
+        <h1>Simulador Cliente/Servidor</h1>
+        <h2>CLIENTE (Navegador/App)</h2>
+        
+        <form id="formCadastro">
+            <label for="titulo">Título do Livro:</label>
+            <input type="text" id="titulo" required minlength="3">
+            
+            <label for="autor">Autor:</label>
+            <input type="text" id="autor" required minlength="5">
+
+            <label for="isbn">ISBN (13 dígitos):</label>
+            <input type="text" id="isbn" required maxlength="13" pattern="\d{13}" title="O ISBN deve conter exatamente 13 dígitos numéricos.">
+            
+            <button type="submit" id="btnCadastrar">Enviar Requisição HTTP</button>
+        </form>
+        
+        <div id="mensagem">Aguardando interação do Cliente...</div>
+    </div>
+
+    <div class="visualizacao">
+        <h2>Visualização do Fluxo de Rede</h2>
+
+        <div id="camada-1" class="camada-box" style="border-color: #007bff;">
+            <h4>Camada 1: CLIENTE (UI/Front-end)</h4>
+            <p id="status-1">Aguardando dados e interação do usuário.</p>
+        </div>
+
+        <div id="seta-1-2" class="caminho-seta" style="border: 2px dashed #6c757d; color: #fff;">
+            REDE / INTERNET
+        </div>
+
+        <div class="servidor-container">
+            <h3>SERVIDOR (Back-end)</h3>
+
+            <div id="camada-2" class="camada-box">
+                <h4>Camada 2: Processamento (API/Negócio)</h4>
+                <p id="status-2">Ponto de entrada (Controller) e regras de negócio.</p>
+            </div>
+            
+            <div id="seta-2-3" class="caminho-seta"></div>
+
+            <div id="camada-3" class="camada-box">
+                <h4>Camada 3: Acesso a Dados (Repositório)</h4>
+                <p id="status-3">Tradução de comandos para o Banco de Dados.</p>
+            </div>
+            
+            <div id="seta-3-4" class="caminho-seta"></div>
+
+            <div id="camada-4" class="camada-box" style="background-color: #fff3cd; border-color: #ffe082;">
+                <h4>Camada 4: Armazenamento (Database)</h4>
+                <p id="status-4">Execução final do I/O.</p>
+            </div>
+        </div>
+
+        <div class="fluxo-log">
+            <h4>Logs de Fluxo:</h4>
+            <div id="log-container"></div>
+        </div>
+    </div>
+
+    <script>
+        // --- FUNÇÕES AUXILIARES ---
+        function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+        
+        function logFluxo(mensagem) {
+            const logContainer = document.getElementById('log-container');
+            const logItem = document.createElement('div');
+            logItem.className = 'log-item';
+            logItem.innerHTML = `[${new Date().toLocaleTimeString()}] ${mensagem}`;
+            logContainer.prepend(logItem);
+            if (logContainer.children.length > 20) {
+                logContainer.removeChild(logContainer.lastChild);
+            }
+        }
+
+        function atualizarStatus(camadaNum, mensagem, tipo = 'normal') {
+            const camadaId = `camada-${camadaNum}`;
+            const statusId = `status-${camadaNum}`;
+            
+            const statusElement = document.getElementById(statusId);
+            if (statusElement) statusElement.textContent = mensagem;
+
+            const element = document.getElementById(camadaId);
+            if (element) {
+                element.classList.remove('active', 'error');
+                if (tipo === 'active') element.classList.add('active');
+                if (tipo === 'error') element.classList.add('error');
+            }
+        }
+
+        function atualizarSeta(setaId, tipo) {
+            const seta = document.getElementById(setaId);
+            
+            seta.classList.remove('seta-ida', 'seta-volta', 'animar-ida', 'animar-volta');
+            seta.innerHTML = (setaId === 'seta-1-2') ? "REDE / INTERNET" : "";
+
+            if (tipo === 'ida') {
+                seta.classList.add('seta-ida', 'animar-ida');
+                if (setaId === 'seta-1-2') {
+                    seta.innerHTML = 'REQUISIÇÃO HTTP ↓';
+                } else {
+                    seta.innerHTML = 'REQUISIÇÃO ↓';
+                }
+            } else if (tipo === 'volta') {
+                seta.classList.add('seta-volta', 'animar-volta');
+                if (setaId === 'seta-1-2') {
+                    seta.innerHTML = 'RESPOSTA HTTP ↑';
+                } else {
+                    seta.innerHTML = 'RESPOSTA ↑';
+                }
+            }
+        }
+
+        function resetVisual() {
+            document.querySelectorAll('.camada-box').forEach(el => el.classList.remove('active', 'error'));
+            document.querySelectorAll('.caminho-seta').forEach(el => { 
+                el.classList.remove('seta-ida', 'seta-volta', 'animar-ida', 'animar-volta'); 
+                if (el.id === 'seta-1-2') {
+                    el.innerHTML = "REDE / INTERNET";
+                } else {
+                    el.innerHTML = "";
+                }
+            });
+            document.getElementById('log-container').innerHTML = '';
+            atualizarStatus('1', 'Aguardando dados e interação do Cliente.');
+            atualizarStatus('2', 'Ponto de entrada (Controller) e regras de negócio.');
+            atualizarStatus('3', 'Tradução de comandos para o Banco de Dados.');
+            atualizarStatus('4', 'Execução final do I/O.');
+        }
+
+        // --- FLUXO PRINCIPAL (SIMULAÇÃO CLIENTE/SERVIDOR) ---
+        
+        async function simularCadastroLivro(titulo, autor, isbn) {
+            
+            logFluxo("▶️ INÍCIO (CLIENTE): Cliente enviando Requisição HTTP para o Servidor...");
+            atualizarStatus('1', `Livro: ${titulo}. Enviando via HTTP...`, 'active');
+            await sleep(500);
+
+            // IDA CLIENTE -> SERVIDOR (A LONGA DISTÂNCIA)
+            atualizarSeta('seta-1-2', 'ida');
+            await sleep(1500); 
+
+            // Camada 2: Servidor (Ponto de Entrada)
+            atualizarSeta('seta-1-2', '');
+            atualizarStatus('2', 'CHEGOU (SERVIDOR). Iniciando processamento na API...', 'active');
+            logFluxo("2️⃣ SERVIDOR/NEGÓCIO: Requisição HTTP recebida. Iniciando validações.");
+            await sleep(1500);
+
+            // VALIDAÇÃO 1: ERRO DE REGRA DE NEGÓCIO (Autor Fictício)
+            if (autor.toLowerCase().includes('desconhecido')) {
+                 logFluxo("❌ ERRO DE NEGÓCIO: Autor inválido. O Servidor retorna um status 400.");
+                 atualizarStatus('2', 'ERRO! Retornando Status 400. Interrompendo processo.', 'error');
+                 await sleep(500);
+                 
+                 // VOLTA SERVIDOR -> CLIENTE (Resposta RÁPIDA de Erro)
+                 atualizarSeta('seta-1-2', 'volta');
+                 await sleep(1500);
+                 
+                 logFluxo("↩️ FIM (ERRO): Resposta 400 (Bad Request) entregue ao Cliente.");
+                 return { status: 400, data: { erro: "Regra de Negócio: Autor não pode ser 'Desconhecido'." } };
+            }
+
+            // Partida 2-3 (DENTRO DO SERVIDOR)
+            atualizarStatus('2', 'Validações OK. Passando para a Persistência...', 'active');
+            atualizarSeta('seta-2-3', 'ida');
+            await sleep(1500);
+
+            // Camada 3: Persistência
+            atualizarSeta('seta-2-3', '');
+            atualizarStatus('3', 'CHEGANDO. Preparando comando para o Database...', 'active');
+            logFluxo("3️⃣ PERSISTÊNCIA: Preparando SQL de INSERT.");
+            await sleep(1000);
+
+            // Partida 3-4 (DENTRO DO SERVIDOR)
+            atualizarStatus('3', 'Comando pronto. Enviando para o Database...', 'active');
+            atualizarSeta('seta-3-4', 'ida');
+            await sleep(1500);
+
+            // Camada 4: Banco de Dados
+            atualizarSeta('seta-3-4', '');
+            atualizarStatus('4', 'CHEGANDO. Executando I/O no Database...', 'active');
+            logFluxo("4️⃣ DATABASE: Tentando inserir registro...");
+            await sleep(1500); 
+
+            // VALIDAÇÃO 2: ERRO DE CHAVE ÚNICA (ISBN já cadastrado)
+            if (isbn.endsWith('000')) {
+                logFluxo("🔥 ERRO DE DADOS: Database falha. Servidor inicia a volta com erro.");
+                atualizarStatus('4', 'FALHA! ISBN já cadastrado. Retornando erro interno.', 'error');
+                await sleep(500);
+                
+                // Volta do Erro (DENTRO DO SERVIDOR)
+                atualizarSeta('seta-3-4', 'volta');
+                await sleep(1500);
+                atualizarSeta('seta-3-4', '');
+
+                atualizarStatus('3', 'Erro de Database recebido. Mapeando para erro HTTP 409.', 'error');
+                await sleep(500);
+
+                atualizarSeta('seta-2-3', 'volta');
+                await sleep(1500);
+                atualizarSeta('seta-2-3', '');
+
+                atualizarStatus('2', 'Erro processado. Servidor prepara Resposta HTTP 409.', 'error');
+                await sleep(500);
+
+                // VOLTA SERVIDOR -> CLIENTE
+                atualizarSeta('seta-1-2', 'volta');
+                await sleep(1500);
+
+                logFluxo("↩️ FIM (ERRO): Resposta 409 (Conflict) entregue ao Cliente.");
+                return { status: 409, data: { erro: "Livro já existe (ISBN Duplicado)." } };
+            }
+            
+            // -------------------------------------------------------------------------
+            // FLUXO DE VOLTA (SUCESSO)
+            // -------------------------------------------------------------------------
+            
+            logFluxo("⬆️ VOLTA INICIADA: Sucesso no Servidor.");
+            
+            // Volta 4-3 (DENTRO DO SERVIDOR)
+            atualizarStatus('4', 'Sucesso! Registro inserido. Retornando.', 'active');
+            atualizarSeta('seta-3-4', 'volta');
+            await sleep(1500);
+            
+            // Camada 3: Persistência
+            atualizarSeta('seta-3-4', '');
+            atualizarStatus('3', 'Mapeamento concluído. Passando para o Negócio...', 'active');
+            logFluxo("3️⃣ PERSISTÊNCIA: Objeto de retorno criado.");
+            await sleep(500);
+            
+            // Volta 3-2 (DENTRO DO SERVIDOR)
+            atualizarStatus('3', 'Pronto. Partindo para Negócio...', 'active');
+            atualizarSeta('seta-2-3', 'volta');
+            await sleep(1500);
+
+            // Camada 2: Negócio
+            atualizarSeta('seta-2-3', '');
+            atualizarStatus('2', 'Processo finalizado. Servidor prepara Resposta HTTP 201.', 'active');
+            logFluxo("2️⃣ SERVIDOR/NEGÓCIO: Resposta HTTP 201 (Created) preparada.");
+            await sleep(500);
+
+            // VOLTA SERVIDOR -> CLIENTE
+            atualizarSeta('seta-1-2', 'volta');
+            await sleep(1500);
+
+            // Fim do Processo
+            atualizarSeta('seta-1-2', '');
+            atualizarStatus('1', 'Resposta 201 recebida. Atualizando UI...', 'active');
+            logFluxo("✅ FIM (SUCESSO): Cliente recebeu Resposta 201. UI atualizada.");
+
+            return { 
+                status: 201, 
+                data: { id: Math.floor(Math.random() * 1000) + 1, titulo: titulo } 
+            };
+        }
+
+        // --- LÓGICA DO FORMULÁRIO (CHAMA O FLUXO) ---
+
+        document.getElementById('formCadastro').addEventListener('submit', async function(event) {
+            event.preventDefault();
+            
+            const titulo = document.getElementById('titulo').value;
+            const autor = document.getElementById('autor').value;
+            const isbn = document.getElementById('isbn').value;
+            const mensagemDiv = document.getElementById('mensagem');
+            
+            mensagemDiv.textContent = 'Processando... Analise o Fluxo Cliente/Servidor.';
+            mensagemDiv.className = '';
+            document.getElementById('btnCadastrar').disabled = true;
+            resetVisual();
+            
+            const resposta = await simularCadastroLivro(titulo, autor, isbn);
+
+            // TRATAMENTO DO RETORNO
+            document.getElementById('btnCadastrar').disabled = false;
+            
+            if (resposta.status === 201) {
+                mensagemDiv.textContent = `Sucesso! Resposta 201 (Created) do Servidor.`;
+                mensagemDiv.classList.add('sucesso');
+                document.getElementById('formCadastro').reset();
+            } else if (resposta.status === 400) {
+                mensagemDiv.textContent = `Falha de Validação! Resposta 400 (Bad Request) do Servidor.`;
+                mensagemDiv.classList.add('erro');
+            } else if (resposta.status === 409) {
+                mensagemDiv.textContent = `Erro de Dados! Resposta 409 (Conflict) do Servidor.`;
+                mensagemDiv.classList.add('erro');
+            }
+            
+            await sleep(2000);
+            resetVisual();
+        });
+    </script>
+</body>
+</html>
